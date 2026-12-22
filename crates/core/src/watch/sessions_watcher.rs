@@ -3,10 +3,9 @@ use std::fs;
 use std::path::{Component, Path};
 use std::sync::Arc;
 
-use notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_full::{new_debouncer_opt, DebounceEventResult, Debouncer, NoCache};
+use notify::RecursiveMode;
 
-use super::DEBOUNCE;
+use super::{fs_debouncer, FsDebouncer};
 use crate::paths::{canonical, nfc};
 use crate::session::format::create_private_dir;
 use crate::session::is_valid_session_id;
@@ -16,7 +15,7 @@ pub type SessionsChangedFn = Arc<dyn Fn(Vec<String>) + Send + Sync>;
 
 /// drop하면 감시가 멈춘다.
 pub struct SessionsWatchHandle {
-    _debouncer: Debouncer<RecommendedWatcher, NoCache>,
+    _debouncer: FsDebouncer,
 }
 
 /// `<data dir>/sessions/`를 감시해 바뀐 경로의 첫 component(session id)를 모아 `on_change`를 부른다.
@@ -26,27 +25,21 @@ pub fn spawn_sessions_watcher(sessions_dir: &Path, on_change: SessionsChangedFn)
     create_private_dir(sessions_dir).map_err(notify::Error::io)?;
     let dir = canonical(sessions_dir);
     let filter_dir = dir.clone();
-    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
-        DEBOUNCE,
-        None,
-        move |res: DebounceEventResult| {
-            let ids = match res {
-                Ok(events) if !events.iter().any(|e| e.need_rescan()) => events
-                    .iter()
-                    .flat_map(|e| &e.event.paths)
-                    .filter_map(|p| session_id(&filter_dir, p))
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect(),
-                _ => all_sessions(&filter_dir),
-            };
-            if !ids.is_empty() {
-                on_change(ids);
-            }
-        },
-        NoCache,
-        notify::Config::default(),
-    )?;
+    let mut debouncer = fs_debouncer(move |res| {
+        let ids = match res {
+            Ok(events) if !events.iter().any(|e| e.need_rescan()) => events
+                .iter()
+                .flat_map(|e| &e.event.paths)
+                .filter_map(|p| session_id(&filter_dir, p))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            _ => all_sessions(&filter_dir),
+        };
+        if !ids.is_empty() {
+            on_change(ids);
+        }
+    })?;
     debouncer.watch(&dir, RecursiveMode::Recursive)?;
     Ok(SessionsWatchHandle { _debouncer: debouncer })
 }

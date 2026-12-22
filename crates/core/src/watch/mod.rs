@@ -5,13 +5,23 @@ mod watcher;
 /// FS event를 묶는 시간
 const DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
 
+type FsDebouncer = Debouncer<RecommendedWatcher, NoCache>;
+
+/// 모든 watcher가 쓰는 debouncer. file id cache를 쓰지 않는다(`NoCache`). 기본 cache(`new_debouncer`)는 시작할 때
+/// gitignore와 무관하게 감시 폴더를 전부 읽고 symlink를 따라 레포 밖까지 나간다.
+/// cache는 rename을 event 하나로 묶는 데만 쓰이며, 없으면 옛 경로와 새 경로가 따로 온다.
+fn fs_debouncer(on_events: impl FnMut(DebounceEventResult) + Send + 'static) -> notify::Result<FsDebouncer> {
+    new_debouncer_opt(DEBOUNCE, None, on_events, NoCache, notify::Config::default())
+}
+
 pub use repo_watcher::{spawn_repo_watcher, RediscoverFn, RepoWatchHandle};
 pub use sessions_watcher::{spawn_sessions_watcher, SessionsChangedFn, SessionsWatchHandle};
 pub use watcher::{spawn_watcher, spawn_watcher_with, EmitFn, GoneFn, WatchHandle};
 
 use std::path::{Component, Path, PathBuf};
 
-use notify::RecursiveMode;
+use notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_full::{new_debouncer_opt, DebounceEventResult, Debouncer, NoCache};
 
 use crate::git::{Git, GitError};
 use crate::paths::{canonical, nfc};

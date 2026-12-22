@@ -2,10 +2,7 @@ use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use notify::RecommendedWatcher;
-use notify_debouncer_full::{new_debouncer_opt, DebounceEventResult, Debouncer, NoCache};
-
-use super::{Target, DEBOUNCE};
+use super::{fs_debouncer, FsDebouncer, Target};
 use crate::worktree::{Worktree, WorktreeChanged};
 
 pub type EmitFn = Arc<dyn Fn(WorktreeChanged) + Send + Sync>;
@@ -15,7 +12,7 @@ pub type GoneFn = Arc<dyn Fn() + Send + Sync>;
 
 /// drop하면 감시가 멈추고 worker thread도 끝난다.
 pub struct WatchHandle {
-    _debouncer: Debouncer<RecommendedWatcher, NoCache>,
+    _debouncer: FsDebouncer,
 }
 
 enum Msg {
@@ -28,8 +25,6 @@ pub fn spawn_watcher(wt: Arc<Worktree>, poll: Duration, emit: EmitFn) -> notify:
     spawn_watcher_with(wt, poll, emit, Arc::new(|| {}))
 }
 
-/// file id cache를 쓰지 않는다(`NoCache`). 기본 cache는 시작할 때 gitignore와 무관하게 root 아래를 전부 읽고
-/// symlink를 따라 레포 밖까지 나간다. rename을 event 하나로 묶는 데만 쓰이며, 없으면 옛 경로와 새 경로가 따로 온다.
 pub fn spawn_watcher_with(
     wt: Arc<Worktree>,
     poll: Duration,
@@ -37,20 +32,14 @@ pub fn spawn_watcher_with(
     on_gone: GoneFn,
 ) -> notify::Result<WatchHandle> {
     let (tx, rx) = mpsc::channel();
-    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
-        DEBOUNCE,
-        None,
-        move |res: DebounceEventResult| {
-            let msg = match res {
-                Ok(events) if events.iter().any(|e| e.need_rescan()) => Msg::Rescan,
-                Ok(events) => Msg::Paths(events.into_iter().flat_map(|e| e.event.paths).collect()),
-                Err(_) => Msg::Rescan,
-            };
-            let _ = tx.send(msg);
-        },
-        NoCache,
-        notify::Config::default(),
-    )?;
+    let mut debouncer = fs_debouncer(move |res| {
+        let msg = match res {
+            Ok(events) if events.iter().any(|e| e.need_rescan()) => Msg::Rescan,
+            Ok(events) => Msg::Paths(events.into_iter().flat_map(|e| e.event.paths).collect()),
+            Err(_) => Msg::Rescan,
+        };
+        let _ = tx.send(msg);
+    })?;
     for (path, mode) in wt.layout().watch_roots() {
         debouncer.watch(&path, mode)?;
     }
