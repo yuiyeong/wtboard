@@ -230,6 +230,10 @@
   - base: `origin/HEAD`가 `origin/develop`인 레포에서 `자동 (origin/develop)` → `origin/main`(native popup, 설정창 rect 안의 option을 click) → header `← origin/main`, 변경 파일 2개 → 3개. 다른 레포의 sidebar `방금`/`1분 전` 표시(레포를 다시 열면 사라지는 값)는 base 변경 3번과 추가·삭제 뒤에도 남았다.
   - 창 크기: `window_main`에 지금 없는 모니터 자리의 큰 rect(`x=-3500`, 3400×2000)를 넣고 켜면 창이 화면 work area(0,30,3008×1662) 안에 들어왔다. 건드리지 않고 종료하자 저장 값은 그대로였다. 창을 1200×800으로 옮기자 저장되고, 다시 켜면 그 rect로 떴다.
 
+## 7단계 뒤에 고친 것
+
+- 앱이 `불러오는 중…`에서 몇 분씩 멈추던 것 (2026-12-22): worktree watcher가 `notify-debouncer-full`의 기본 file id cache를 써서, 시작할 때 gitignore와 무관하게 root 아래를 전부 읽고 symlink를 따라 레포 밖까지 나갔다 (`.claude/work` symlink 너머 파일 약 319만 개, worktree 3개). 다른 watcher처럼 `NoCache`로 바꿨다. rename은 옛 경로와 새 경로가 따로 온다.
+
 ## 7단계에서 정한 것 (spec과 다른 점)
 
 - 설정창 닫기(`⌘W`, 빨간 버튼)는 숨기기다 (main 창과 같은 `CloseRequested` 처리). 숨겨 둔 사이 손으로 고친 `config.toml`이 보이게 설정창이 focus를 받을 때마다 목록을 다시 읽는다.

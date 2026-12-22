@@ -50,6 +50,68 @@ fn excluded_and_gitignored_paths_stay_silent() {
     assert!(rx.recv_timeout(Duration::from_millis(1200)).is_err());
 }
 
+/// 감시를 시작할 때 worktree 안의 파일을 읽지 않는다. gitignore된 symlink가 레포 밖의 큰 폴더를 가리키면
+/// 앱이 "불러오는 중…"에서 멈췄다. 폴더마다 다음 폴더로 가는 symlink를 2개 두어, 따라가면 경로가 2^18개를 넘는다
+#[test]
+fn start_does_not_walk_symlinked_folders() {
+    let repo = TestRepo::new();
+    repo.write(".gitignore", ".claude\n");
+    repo.commit_all("ignore");
+    let outside = tempfile::tempdir().unwrap();
+    let level = |i: usize| outside.path().join(format!("d{i}"));
+    for i in 0..=18 {
+        std::fs::create_dir(level(i)).unwrap();
+    }
+    for i in 0..18 {
+        for name in ["a", "b"] {
+            std::os::unix::fs::symlink(level(i + 1), level(i).join(name)).unwrap();
+        }
+    }
+    std::fs::create_dir(repo.path().join(".claude")).unwrap();
+    std::os::unix::fs::symlink(level(0), repo.path().join(".claude/work")).unwrap();
+    let wt = Worktree::open(repo.path(), Some("main".into())).unwrap();
+
+    let started = Instant::now();
+    let _h = spawn_watcher(wt, Duration::from_secs(30), Arc::new(|_| {})).unwrap();
+    let elapsed = started.elapsed();
+    // walk하면 약 40초, 하지 않으면 0.2초(test가 동시에 돌면 FSEvents 시작이 밀려 2초 가까이)다
+    assert!(elapsed < Duration::from_secs(10), "took {elapsed:?}");
+}
+
+/// `count`개의 경로가 모일 때까지 event를 받는다. 한 동작이 event 여러 개로 나뉘어 올 수 있다
+fn changed_paths(rx: &mpsc::Receiver<WorktreeChanged>, count: usize) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    while paths.len() < count {
+        let ev = rx.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| panic!("only got {paths:?}"));
+        paths.extend(ev.changed_paths);
+        paths.sort();
+        paths.dedup();
+    }
+    paths
+}
+
+#[test]
+fn rename_reports_old_and_new_path() {
+    let repo = TestRepo::new();
+    repo.git(&["checkout", "-q", "-b", "feat"]);
+    let (_h, rx) = start(repo.path());
+
+    std::fs::rename(repo.path().join("README.md"), repo.path().join("moved.md")).unwrap();
+    assert_eq!(changed_paths(&rx, 2), vec!["README.md".to_string(), "moved.md".to_string()]);
+}
+
+/// editor의 atomic save: 임시 파일에 쓰고 원래 파일 위로 rename한다
+#[test]
+fn atomic_save_is_detected() {
+    let repo = TestRepo::new();
+    repo.git(&["checkout", "-q", "-b", "feat"]);
+    let (_h, rx) = start(repo.path());
+
+    repo.write("README.md.tmp", "hello\nsaved\n");
+    std::fs::rename(repo.path().join("README.md.tmp"), repo.path().join("README.md")).unwrap();
+    assert!(changed_paths(&rx, 1).contains(&"README.md".to_string()));
+}
+
 #[test]
 fn linked_worktree_edit_is_detected() {
     let repo = TestRepo::new();
