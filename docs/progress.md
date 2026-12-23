@@ -300,7 +300,6 @@
 - vite 번들 500kB 초과 경고 (refractor 전체 언어 포함).
 - (3단계) `useSetViewed` hook과 component 단위 UI test가 없다 (화면은 실제 앱으로 확인).
 - (3단계) 봤음 checkbox에 파일별 `aria-label`이 없고, FileTree의 ☑/●에 text alternative가 없다.
-- (3단계) `state.sqlite` schema에 `user_version`이 없다. schema를 바꾸게 될 때 같이 넣는다.
 - (3단계) `rev-parse`가 일시적으로 실패하면 detached(branch `''`)로 보고, 다음 HEAD event까지 체크가 숨는다.
 - (3단계) 겹치는 `set_viewed` mutation은 서로 되돌리며 깜빡일 수 있다 (settle 뒤 맞춰진다).
 - (3단계) `refresh_folders`는 `apply_paths`가 실패하면 List event를 버린다.

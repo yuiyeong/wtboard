@@ -4,7 +4,7 @@
 
 - 소개·설치·사용법 (사용자용): `README.md`. 설정·화면·동작이 바뀌면 같이 갱신한다.
 - 설계: `docs/draft.md`
-- **진행 상황과 다음 단계: `docs/progress.md`** — 새 세션은 여기서 시작한다. 단계를 끝내면 이 파일을 갱신한다.
+- **진행 상황과 다음 단계: `docs/progress.md`** — 단계 작업을 시작하거나 이어갈 때 "단계" 표, 최근 단계의 절, 다음 단계 후보를 먼저 읽는다. 기존 기능을 고칠 때는 그 기능을 만든 단계의 "정한 것"과 "알려진 한계"를 찾아 읽는다. 단계를 끝내면 이 파일을 갱신한다.
 - 단계별 spec·plan: `docs/superpowers/specs/`, `docs/superpowers/plans/`
 
 ## 명령
@@ -31,7 +31,7 @@ plugin 설치는 사용자가 직접 한다: `claude plugin marketplace add <rep
 
 ## 구조
 
-- `crates/core`: 공용 type(`domain.rs`, `MAX_DIFF_BYTES`), 경로 정규화(`paths.rs`), git CLI 읽기 래퍼(`git/`), 변경 목록·diff·hash, 감시(`watch/`: repo·sessions watcher), worktree 상태(`worktree.rs`), 레포 하나(`repo.rs`), config 전체(`registry.rs`: `Registry::apply`가 재시작 없이 config에 맞춰 레포를 더하고 빼고 base가 바뀐 레포만 다시 연다(그대로인 레포는 같은 `Arc<Repo>`). 레포 0개도 정상. 설정창용 `check_new_repo`·`inspect_entry`), profile(`profile.rs`), PR base(`gh.rs`), base 후보 branch 목록·worktree root(`git/branches`), 창 rect 맞추기(`window_fit.rs`: 저장된 rect + 모니터 work area → 띄울 rect, `moved_by_user`. 순수 함수), 설정(`store/config`, `load_or_default`), `config.toml`의 `[[repo]]` 추가·삭제·base 변경(`store/config_edit`: `toml_edit`로 주석·다른 table 유지, 매번 새로 읽고 임시 파일 + rename)과 SQLite(config.toml 옆 `state.sqlite`, `PRAGMA user_version` = 2): 열기·migration·hook version 줄(`store/db`), 봤음 상태(`store/viewed`), 리뷰 코멘트(`store/comments`: 미전송 → 전송됨(`sent_to`, `sent_turn`) → 해결됨(`resolved_at`), `resend`로 미전송에 되돌림), 앱 설정 key-value(`store/settings`: `always_on_top`, `theme`(`dark`|`light`), `window_main`(logical rect JSON)), hook binary 경로(`store/config::hook_binary`)
+- `crates/core`: 공용 type(`domain.rs`, `MAX_DIFF_BYTES`), 경로 정규화(`paths.rs`), git CLI 읽기 래퍼(`git/`), 변경 목록·diff·hash, 감시(`watch/`: worktree·repo·sessions watcher), worktree 상태(`worktree.rs`), 레포 하나(`repo.rs`), config 전체(`registry.rs`: `Registry::apply`가 재시작 없이 config에 맞춰 레포를 더하고 빼고 base가 바뀐 레포만 다시 연다(그대로인 레포는 같은 `Arc<Repo>`). 레포 0개도 정상. 설정창용 `check_new_repo`·`inspect_entry`), profile(`profile.rs`), PR base(`gh.rs`), base 후보 branch 목록·worktree root(`git/branches`), 창 rect 맞추기(`window_fit.rs`: 저장된 rect + 모니터 work area → 띄울 rect, `moved_by_user`. 순수 함수), 설정(`store/config`, `load_or_default`), `config.toml`의 `[[repo]]` 추가·삭제·base 변경(`store/config_edit`: `toml_edit`로 주석·다른 table 유지, 매번 새로 읽고 임시 파일 + rename)과 SQLite(config.toml 옆 `state.sqlite`, `PRAGMA user_version` = 2): 열기·migration·hook version 줄(`store/db`), 봤음 상태(`store/viewed`), 리뷰 코멘트(`store/comments`: 미전송 → 전송됨(`sent_to`, `sent_turn`) → 해결됨(`resolved_at`), `resend`로 미전송에 되돌림), 앱 설정 key-value(`store/settings`: `always_on_top`, `theme`(`dark`|`light`), `window_main`(logical rect JSON)), hook binary 경로(`store/config::hook_binary`)
 - `core::review`: 코멘트 → 첨부 텍스트(markdown) `render`와 hook의 claim transaction `attach` (hook과 앱의 "마크다운으로 복사"가 같이 쓴다), 전송된 코멘트별 응답 turn `reply_turns` (그 세션의 event 중 `sent_turn` 이후 그 파일을 건드린 turn)
 - `core::session`: Claude Code session 기록(`format`: 디스크 형식, `list`: session 목록·active 판정, `view`: 이번 세션·마지막 응답 diff)
 - `crates/hook`: `wtboard-hook` binary. Claude Code hook이 호출해 session 기록을 쓴다 (레포는 읽기만). `prompt-submit`은 미전송 리뷰 코멘트를 `additionalContext` JSON으로 stdout에 내보내고 전송됨(`sent_turn` = 그 prompt가 연 turn)으로 바꾼다 (`[review] auto_attach_comments`, 기본 true). `version`은 `wtboard-hook <ver> schema <N>`을 찍는다 (앱이 옛 binary를 감지하는 데 쓴다)
